@@ -12,7 +12,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
@@ -134,7 +137,12 @@ private fun Root(incoming: MutableStateFlow<Screen?>) {
             else {
                 val bundles by remember(signedIn) { Bundles.all() }.collectAsState(initial = null)
                 val pop: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
-                AnimatedContent(stack.last(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "nav") { screen ->
+                // Material shared-axis X: forward slides in from the right, back reverses it. Short and quiet.
+                AnimatedContent(stack.last() to stack.size, transitionSpec = {
+                    val dir = if (targetState.second >= initialState.second) 1 else -1
+                    (slideInHorizontally(tween(350, easing = EmphasizedDecelerate)) { dir * it / 10 } + fadeIn(tween(200, 80))) togetherWith
+                        (slideOutHorizontally(tween(250, easing = EmphasizedAccelerate)) { -dir * it / 10 } + fadeOut(tween(90)))
+                }, contentKey = { it.first }, label = "nav") { (screen, _) ->
                     when (screen) {
                         Screen.Home -> HomeScreen(
                             bundles, update,

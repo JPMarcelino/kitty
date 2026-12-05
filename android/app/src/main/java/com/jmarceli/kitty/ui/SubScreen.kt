@@ -2,7 +2,13 @@ package com.jmarceli.kitty.ui
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -22,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.jmarceli.kitty.BuildConfig
 import com.jmarceli.kitty.data.*
@@ -55,7 +63,7 @@ fun SubScreen(subId: String, onBack: () -> Unit, onEdit: (Sub) -> Unit) {
     BackHandler(onBack = onBack)
 
     if (b == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 3.dp) }
         return
     }
     // The owner's phone applies a split as soon as everyone has agreed.
@@ -75,9 +83,9 @@ fun SubScreen(subId: String, onBack: () -> Unit, onEdit: (Sub) -> Unit) {
                 navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SubAvatar(s.emoji, s.color, 36.dp)
+                        SubAvatar(s.emoji, s.color, 32.dp)
                         Spacer(Modifier.width(12.dp))
-                        Text(s.name, maxLines = 1)
+                        Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
                 actions = {
@@ -105,7 +113,8 @@ fun SubScreen(subId: String, onBack: () -> Unit, onEdit: (Sub) -> Unit) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             Hero(b, onPay = { sheet = Sheet.Pay }, onCollect = { tab = Tab.PEOPLE })
-            PrimaryTabRow(selectedTabIndex = tab.ordinal, containerColor = MaterialTheme.colorScheme.surface) {
+            SecondaryTabRow(selectedTabIndex = tab.ordinal, containerColor = MaterialTheme.colorScheme.surface,
+                divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }) {
                 Tab.entries.forEach { t ->
                     val badge = when (t) {
                         Tab.PEOPLE -> if (b.isOwner) b.pendingRequests.count { it.kind != ReqKind.SPLIT } + b.pendingPayments.size else 0
@@ -117,10 +126,16 @@ fun SubScreen(subId: String, onBack: () -> Unit, onEdit: (Sub) -> Unit) {
                     })
                 }
             }
-            when (tab) {
-                Tab.PEOPLE -> PeopleTab(b, open = { sheet = it })
-                Tab.ACTIVITY -> ActivityTab(b, events, open = { sheet = it })
-                Tab.HISTORY -> HistoryTab(b, open = { sheet = it })
+            AnimatedContent(tab, Modifier.weight(1f), transitionSpec = {
+                val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                (fadeIn(tween(210, 90, EmphasizedDecelerate)) + slideInHorizontally(tween(300, easing = EmphasizedDecelerate)) { dir * it / 12 }) togetherWith
+                    fadeOut(tween(90, easing = EmphasizedAccelerate))
+            }, label = "tab") { t ->
+                when (t) {
+                    Tab.PEOPLE -> PeopleTab(b, open = { sheet = it })
+                    Tab.ACTIVITY -> ActivityTab(b, events, open = { sheet = it })
+                    Tab.HISTORY -> HistoryTab(b, open = { sheet = it })
+                }
             }
         }
     }
@@ -164,75 +179,70 @@ fun SubScreen(subId: String, onBack: () -> Unit, onEdit: (Sub) -> Unit) {
 private fun Hero(b: SubBundle, onPay: () -> Unit, onCollect: () -> Unit) {
     val s = b.sub
     val c = MaterialTheme.colorScheme
-    Card(
-        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = c.primaryContainer, contentColor = c.onPrimaryContainer),
-    ) {
-        Column(Modifier.padding(20.dp).animateContentSize()) {
-            val next = Ledger.nextBilling(s)
-            if (b.isOwner) {
-                val owed = b.owedToMe
-                Text(if (owed > 0) "Still to collect" else "All collected", style = MaterialTheme.typography.labelLarge)
-                AmountText(owed, s.currency, MaterialTheme.typography.displaySmall)
-                Spacer(Modifier.height(4.dp))
-                val (paid, total) = b.paidThisCycle
-                Text(
-                    "${Money.format(s.totalCents, s.currency)} / ${s.cycle.per} · your part ${Money.format(Ledger.ownerShare(s, b.members), s.currency)}" +
-                        if (total > 0) " · $paid of $total paid this cycle" else "",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (b.pendingPayments.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    FilledTonalButton(onCollect) { Text("Review ${b.pendingPayments.size} payment${if (b.pendingPayments.size > 1) "s" else ""}") }
+    val muted = c.onSurfaceVariant
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 20.dp).animateContentSize(tween(300, easing = EmphasizedDecelerate))) {
+        val next = Ledger.nextBilling(s)
+        if (b.isOwner) {
+            val owed = b.owedToMe
+            Text(if (owed > 0) "Still to collect" else "All collected", style = MaterialTheme.typography.labelLarge, color = muted)
+            AmountText(owed, s.currency, MaterialTheme.typography.displayMedium, color = if (owed > 0) c.primary else c.onSurface)
+            Spacer(Modifier.height(6.dp))
+            val (paid, total) = b.paidThisCycle
+            Text(
+                "${Money.format(s.totalCents, s.currency)} / ${s.cycle.per} · your part ${Money.format(Ledger.ownerShare(s, b.members), s.currency)}" +
+                    if (total > 0) "\n$paid of $total paid this cycle · renews ${Dates.relative(next)}" else "\nRenews ${Dates.relative(next)}",
+                style = MaterialTheme.typography.bodyMedium, color = muted,
+            )
+            if (b.pendingPayments.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                Button(onCollect, Modifier.heightIn(min = 48.dp)) {
+                    Text("Review ${b.pendingPayments.size} payment${if (b.pendingPayments.size > 1) "s" else ""}")
                 }
+            }
+        } else {
+            val st = b.myStanding
+            val m = b.myMember
+            if (st == null || m == null || !b.amActive) {
+                Text(if (b.amActive) "You're in" else "You're no longer in this", style = MaterialTheme.typography.titleLarge)
+                if (st != null && st.balance > 0) Text("You still owe ${Money.format(st.toPay, s.currency)}", color = muted)
             } else {
-                val st = b.myStanding
-                val m = b.myMember
-                if (st == null || m == null || !b.amActive) {
-                    Text(if (b.amActive) "You're in" else "You're no longer in this", style = MaterialTheme.typography.titleMedium)
-                    if (st != null && st.balance > 0) Text("You still owe ${Money.format(st.toPay, s.currency)}")
-                } else {
-                    val look = statusLook(st.status)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            when (st.status) {
-                                Ledger.Status.SETTLED -> "You're all paid up"
-                                Ledger.Status.UPCOMING -> "Next payment"
-                                Ledger.Status.AWAITING -> "Waiting for ${s.ownerName}"
-                                else -> "You owe ${s.ownerName}"
-                            },
-                            style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f),
-                        )
-                        StatusChip(st.status)
-                    }
-                    val shown = when (st.status) {
-                        Ledger.Status.SETTLED, Ledger.Status.UPCOMING -> st.nextUnpaid?.let { it.amount - it.covered } ?: m.currentShare
-                        Ledger.Status.AWAITING -> st.pending
-                        else -> st.toPay
-                    }
-                    AmountText(shown, s.currency, MaterialTheme.typography.displaySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Your share ${Money.format(m.currentShare, s.currency)} / ${s.cycle.per} · next ${Dates.relative(next)}" +
-                            if (st.balance < 0) " · ${Money.format(-st.balance, s.currency)} credit" else "",
-                        style = MaterialTheme.typography.bodyMedium,
+                        when (st.status) {
+                            Ledger.Status.SETTLED -> "You're all paid up"
+                            Ledger.Status.UPCOMING -> "Next payment"
+                            Ledger.Status.AWAITING -> "Waiting for ${s.ownerName}"
+                            else -> "You owe ${s.ownerName}"
+                        },
+                        style = MaterialTheme.typography.labelLarge, color = muted, modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.height(14.dp))
-                    Button(onPay, colors = ButtonDefaults.buttonColors(containerColor = c.primary), modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.Payments, null); Spacer(Modifier.width(8.dp))
-                        Text(if (st.toPay > 0) "Pay ${Money.format(st.toPay, s.currency)}" else "Pay ahead")
-                    }
-                    if (look.label.isEmpty()) Unit
+                    if (st.status == Ledger.Status.OVERDUE) StatusChip(st.status)
                 }
+                val shown = when (st.status) {
+                    Ledger.Status.SETTLED, Ledger.Status.UPCOMING -> st.nextUnpaid?.let { it.amount - it.covered } ?: m.currentShare
+                    Ledger.Status.AWAITING -> st.pending
+                    else -> st.toPay
+                }
+                AmountText(shown, s.currency, MaterialTheme.typography.displayMedium, color = if (st.toPay > 0) c.primary else c.onSurface)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Your share ${Money.format(m.currentShare, s.currency)} / ${s.cycle.per} · next ${Dates.relative(next)}" +
+                        if (st.balance < 0) " · ${Money.format(-st.balance, s.currency)} credit" else "",
+                    style = MaterialTheme.typography.bodyMedium, color = muted,
+                )
+                Spacer(Modifier.height(20.dp))
+                val payLabel = if (st.toPay > 0) "Pay ${Money.format(st.toPay, s.currency)}" else "Pay ahead"
+                if (st.toPay > 0) Button(onPay, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(payLabel) }
+                else OutlinedButton(onPay, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(payLabel) }
             }
-            if (s.archived) {
-                Spacer(Modifier.height(8.dp))
-                Pill("Ended", Icons.Rounded.Archive, c.surface, c.onSurface)
-            }
-            if (s.note.isNotBlank()) {
-                Spacer(Modifier.height(10.dp))
-                Text(s.note, style = MaterialTheme.typography.bodySmall)
-            }
+        }
+        if (s.archived) {
+            Spacer(Modifier.height(12.dp))
+            Pill("Ended")
+        }
+        if (s.note.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(s.note, style = MaterialTheme.typography.bodyMedium, color = muted)
         }
     }
 }
@@ -243,39 +253,31 @@ private fun Hero(b: SubBundle, onPay: () -> Unit, onCollect: () -> Unit) {
 private fun PeopleTab(b: SubBundle, open: (Sheet) -> Unit) {
     val s = b.sub
     val actions = LocalActions.current
-    LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
         if (b.isOwner) {
             val joins = b.pendingRequests.filter { it.kind == ReqKind.JOIN }
             val others = b.pendingRequests.filter { it.kind == ReqKind.LEAVE || it.kind == ReqKind.SHARE }
-            if (joins.isNotEmpty() || others.isNotEmpty() || b.pendingPayments.isNotEmpty()) item { SectionTitle("Waiting for you") }
-            items(b.pendingPayments, key = { "p" + it.id }) { p -> PaymentCard(b, p, open); Spacer(Modifier.height(8.dp)) }
-            items(joins + others, key = { "r" + it.id }) { r -> RequestCard(b, r, open); Spacer(Modifier.height(8.dp)) }
+            if (joins.isNotEmpty() || others.isNotEmpty() || b.pendingPayments.isNotEmpty()) item { SectionTitle("Waiting for you", Modifier.padding(horizontal = 8.dp)) }
+            items(b.pendingPayments, key = { "p" + it.id }) { p -> Column(Modifier.animateItem()) { PaymentCard(b, p, open); Spacer(Modifier.height(8.dp)) } }
+            items(joins + others, key = { "r" + it.id }) { r -> Column(Modifier.animateItem()) { RequestCard(b, r, open); Spacer(Modifier.height(8.dp)) } }
         }
-        item { SectionTitle("${b.activeMembers.size} ${if (b.activeMembers.size == 1) "person" else "people"}") }
+        item { SectionTitle("${b.activeMembers.size} ${if (b.activeMembers.size == 1) "person" else "people"}", Modifier.padding(horizontal = 8.dp)) }
         item {
             ListCard {
-                b.activeMembers.forEachIndexed { i, m ->
-                    if (i > 0) HorizontalDivider(Modifier.padding(start = 72.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                b.activeMembers.forEach { m ->
                     MemberRow(b, m, onClick = if (b.isOwner && !m.isOwner) ({ open(Sheet.MemberInfo(m)) }) else null)
                 }
             }
         }
         if (b.isOwner && b.payers.isEmpty() && !s.archived) item {
-            Spacer(Modifier.height(16.dp))
-            OutlinedCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
-                Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Invite people to chip in", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(4.dp))
-                    Text("Send them the link or code. You'll approve each person and set their share.",
-                        style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(12.dp))
-                    Button({ open(Sheet.Invite) }) { Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(8.dp)); Text("Invite") }
-                }
+            EmptyState(null, "Invite people to chip in", "Send them the link or code. You'll approve each person and set their share.",
+                Modifier.padding(top = 8.dp)) {
+                FilledTonalButton({ open(Sheet.Invite) }, Modifier.heightIn(min = 48.dp)) { Text("Invite") }
             }
         }
         val former = b.members.filter { !it.active }
         if (former.isNotEmpty()) {
-            item { SectionTitle("Former members") }
+            item { SectionTitle("Former members", Modifier.padding(horizontal = 8.dp)) }
             item {
                 ListCard {
                     former.forEach { m -> MemberRow(b, m, onClick = if (b.isOwner) ({ open(Sheet.MemberInfo(m)) }) else null) }
@@ -287,7 +289,7 @@ private fun PeopleTab(b: SubBundle, open: (Sheet) -> Unit) {
             val late = b.payers.filter { b.standing(it).status == Ledger.Status.OVERDUE }
             if (late.isNotEmpty()) OutlinedButton({
                 actions.run("Reminder sent to ${late.size}") { late.forEach { Repo.nudge(s, it, b.standing(it).toPay) } }
-            }, Modifier.fillMaxWidth()) { Icon(Icons.Rounded.NotificationsActive, null); Spacer(Modifier.width(8.dp)); Text("Remind everyone who's overdue") }
+            }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Remind everyone who's overdue") }
         }
     }
 }
@@ -298,7 +300,7 @@ private fun MemberRow(b: SubBundle, m: Member, onClick: (() -> Unit)?) {
     val st = if (m.isOwner) null else b.standing(m)
     ListItem(
         modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = rowColors(),
         leadingContent = { PersonAvatar(m.name, highlight = m.uid == b.me) },
         headlineContent = { Text(m.name + if (m.uid == b.me) " (you)" else "") },
         supportingContent = {
@@ -312,7 +314,7 @@ private fun MemberRow(b: SubBundle, m: Member, onClick: (() -> Unit)?) {
             )
         },
         trailingContent = {
-            if (m.isOwner) Icon(Icons.Rounded.Star, "Owner", tint = MaterialTheme.colorScheme.primary)
+            if (m.isOwner) Text("Owner", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else if (st != null && (m.active || st.balance > 0)) StatusChip(st.status, short = true)
         },
     )
@@ -323,7 +325,7 @@ private fun MemberSheet(b: SubBundle, m: Member, close: () -> Unit, open: (Sheet
     val s = b.sub
     val st = b.standing(m)
     val actions = LocalActions.current
-    ModalBottomSheet(close) {
+    ModalBottomSheet(close, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PersonAvatar(m.name, 48.dp)
@@ -339,8 +341,8 @@ private fun MemberSheet(b: SubBundle, m: Member, close: () -> Unit, open: (Sheet
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (st.toPay > 0 && m.active) FilledTonalButton({
                     actions.run("Reminder sent to ${m.name}", onOk = close) { Repo.nudge(s, m, st.toPay) }
-                }) { Icon(Icons.Rounded.NotificationsActive, null); Spacer(Modifier.width(6.dp)); Text("Remind") }
-                FilledTonalButton({ open(Sheet.Record(m)) }) { Icon(Icons.Rounded.AddCard, null); Spacer(Modifier.width(6.dp)); Text("Record payment") }
+                }) { Text("Remind") }
+                FilledTonalButton({ open(Sheet.Record(m)) }) { Text("Record payment") }
             }
             SectionTitle("Billing periods")
             val dues = st.dues.reversed().take(12)
@@ -365,7 +367,7 @@ private fun MemberSheet(b: SubBundle, m: Member, close: () -> Unit, open: (Sheet
             if (m.active) {
                 Spacer(Modifier.height(12.dp))
                 TextButton({ open(Sheet.Remove(m)) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                    Icon(Icons.Rounded.PersonRemove, null); Spacer(Modifier.width(8.dp)); Text("Remove from ${s.name}")
+                    Text("Remove from ${s.name}")
                 }
             }
         }
@@ -378,7 +380,7 @@ private fun MemberSheet(b: SubBundle, m: Member, close: () -> Unit, open: (Sheet
 private fun PaymentCard(b: SubBundle, p: Payment, open: (Sheet) -> Unit) {
     val s = b.sub
     val actions = LocalActions.current
-    OutlinedCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+    ListCard {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PersonAvatar(p.userName, 36.dp)
@@ -394,16 +396,17 @@ private fun PaymentCard(b: SubBundle, p: Payment, open: (Sheet) -> Unit) {
             if (p.state == PayState.PENDING) {
                 Spacer(Modifier.height(12.dp))
                 if (b.isOwner) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ actions.run("Confirmed ✅") { Repo.resolvePayment(s, p, true) } }, Modifier.weight(1f)) { Text("Got it") }
+                    Button({ actions.run("Payment confirmed") { Repo.resolvePayment(s, p, true) } }, Modifier.weight(1f)) { Text("Got it") }
                     OutlinedButton({ open(Sheet.Reject(p)) }, Modifier.weight(1f)) { Text("Not received") }
                 } else if (p.userId == b.me) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Waiting for ${s.ownerName} to confirm", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Text("Waiting for ${s.ownerName} to confirm", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton({ actions.run { Repo.cancelPayment(s, p) } }) { Text("Withdraw") }
                 }
             } else {
                 Spacer(Modifier.height(6.dp))
                 val (label, color) = when (p.state) {
-                    PayState.CONFIRMED -> "Confirmed" to MaterialTheme.colorScheme.tertiary
+                    PayState.CONFIRMED -> "Confirmed" to MaterialTheme.colorScheme.onSurfaceVariant
                     PayState.REJECTED -> "Not received" + (p.resolveNote.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "") to MaterialTheme.colorScheme.error
                     else -> "Withdrawn" to MaterialTheme.colorScheme.onSurfaceVariant
                 }
@@ -425,24 +428,18 @@ private fun RequestCard(b: SubBundle, r: Request, open: (Sheet) -> Unit) {
         ReqKind.SHARE -> "${if (mine) "You" else r.userName} proposed ${Money.format(r.cents, s.currency)} / ${s.cycle.per}"
         ReqKind.SPLIT -> "New split${if (r.totalCents != s.totalCents && r.state == ReqState.PENDING) " · price ${Money.format(r.totalCents, s.currency)}" else ""}"
     }
-    Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = if (r.state == ReqState.PENDING) c.secondaryContainer else c.surfaceContainerLow)) {
+    ListCard {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(when (r.kind) {
-                    ReqKind.JOIN -> Icons.Rounded.PersonAdd; ReqKind.LEAVE -> Icons.Rounded.Logout
-                    ReqKind.SHARE -> Icons.Rounded.Tune; ReqKind.SPLIT -> Icons.Rounded.PieChart
-                }, null)
-                Spacer(Modifier.width(12.dp))
                 Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 if (r.state != ReqState.PENDING) Text(r.state.name.lowercase().replaceFirstChar { it.uppercase() },
                     style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
             }
-            if (r.note.isNotBlank()) { Spacer(Modifier.height(6.dp)); Text("“${r.note}”", style = MaterialTheme.typography.bodyMedium) }
+            if (r.note.isNotBlank()) { Spacer(Modifier.height(6.dp)); Text("“${r.note}”", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant) }
             if (r.kind == ReqKind.SPLIT) {
                 Spacer(Modifier.height(8.dp))
                 val from = r.from ?: LocalDate.now()
-                Text("From ${Dates.short(from)}", style = MaterialTheme.typography.bodySmall)
+                Text("From ${Dates.short(from)}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                 b.members.filter { it.uid in r.shares }.forEach { m ->
                     val old = m.shareOn(from.minusDays(1))
                     val new = r.shares[m.uid] ?: old
@@ -454,7 +451,7 @@ private fun RequestCard(b: SubBundle, r: Request, open: (Sheet) -> Unit) {
                         if (m.uid in r.required) {
                             Spacer(Modifier.width(6.dp))
                             Icon(when (ans) { "accepted" -> Icons.Rounded.CheckCircle; "declined" -> Icons.Rounded.Cancel; else -> Icons.Rounded.HourglassTop },
-                                ans ?: "waiting", Modifier.size(18.dp), tint = when (ans) { "accepted" -> c.tertiary; "declined" -> c.error; else -> c.onSurfaceVariant })
+                                ans ?: "waiting", Modifier.size(18.dp), tint = when (ans) { "accepted" -> c.onSurface; "declined" -> c.error; else -> c.onSurfaceVariant })
                         }
                     }
                 }
@@ -476,10 +473,10 @@ private fun RequestCard(b: SubBundle, r: Request, open: (Sheet) -> Unit) {
                     mine -> Row(verticalAlignment = Alignment.CenterVertically) {
                         val waiting = r.required.count { r.responses[it] == null }
                         Text(if (r.kind == ReqKind.SPLIT) "Waiting for $waiting to agree" else "Waiting for ${s.ownerName}",
-                            Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                         TextButton({ actions.run { Repo.cancelRequest(s, r) } }) { Text("Withdraw") }
                     }
-                    else -> Text("Waiting for others", style = MaterialTheme.typography.bodySmall)
+                    else -> Text("Waiting for others", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                 }
             }
         }
@@ -496,12 +493,13 @@ private fun ActivityTab(b: SubBundle, events: List<Event>?, open: (Sheet) -> Uni
     val reqs = b.requests.associateBy { it.id }
     val pays = b.payments.associateBy { it.id }
     Column(Modifier.fillMaxSize()) {
-        if (events == null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        else if (events.isEmpty()) Box(Modifier.weight(1f)) { EmptyState("💬", "No activity yet", "Payments, requests and messages show up here.") }
+        if (events == null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 3.dp) }
+        else if (events.isEmpty()) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { EmptyState(null, "No activity yet", "Payments, requests and messages show up here.") }
         else LazyColumn(Modifier.weight(1f), state = list, reverseLayout = true, contentPadding = PaddingValues(16.dp)) {
             items(events, key = { it.id }) { e ->
                 val r = reqs[e.refId]
                 val p = pays[e.refId]
+                Column(Modifier.animateItem()) {
                 when {
                     e.isMessage -> Bubble(e, e.actorId == b.me)
                     // Show actionable cards where the conversation happens; once resolved they become plain lines.
@@ -510,12 +508,20 @@ private fun ActivityTab(b: SubBundle, events: List<Event>?, open: (Sheet) -> Uni
                     else -> SystemLine(e)
                 }
                 Spacer(Modifier.height(10.dp))
+                }
             }
         }
-        if (b.amActive) Surface(tonalElevation = 2.dp) {
+        if (b.amActive) Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).navigationBarsPadding().imePadding(), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("Message everyone") },
-                    shape = RoundedCornerShape(28.dp), maxLines = 4)
+                TextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("Message everyone") },
+                    shape = RoundedCornerShape(24.dp), maxLines = 4,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                    ))
                 Spacer(Modifier.width(8.dp))
                 FilledIconButton({
                     val t = text.trim()
@@ -534,10 +540,10 @@ private fun Bubble(e: Event, mine: Boolean) {
         Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 300.dp)) {
             if (!mine) Text(e.actorName, style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, bottom = 2.dp))
             Box(Modifier
-                .background(if (mine) c.primary else c.surfaceContainerHigh,
+                .background(if (mine) c.primaryContainer else c.surfaceContainerHigh,
                     RoundedCornerShape(20.dp, 20.dp, if (mine) 6.dp else 20.dp, if (mine) 20.dp else 6.dp))
                 .padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(e.text, color = if (mine) c.onPrimary else c.onSurface)
+                Text(e.text, color = if (mine) c.onPrimaryContainer else c.onSurface)
             }
             Text(Dates.ago(e.createdAt), style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
         }
@@ -547,20 +553,9 @@ private fun Bubble(e: Event, mine: Boolean) {
 @Composable
 private fun SystemLine(e: Event) {
     val c = MaterialTheme.colorScheme
-    val icon = when (e.kind) {
-        "payment" -> Icons.Rounded.Payments; "joined" -> Icons.Rounded.WavingHand; "left", "removed" -> Icons.Rounded.Logout
-        "split", "share" -> Icons.Rounded.PieChart; "nudge" -> Icons.Rounded.NotificationsActive; "waived" -> Icons.Rounded.Redeem
-        "created" -> Icons.Rounded.Celebration; "request" -> Icons.Rounded.QuestionAnswer; else -> Icons.Rounded.Info
-    }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(28.dp).background(c.surfaceContainerHighest, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(16.dp), tint = c.onSurfaceVariant)
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(e.text, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
-            Text(Dates.ago(e.createdAt), style = MaterialTheme.typography.labelSmall, color = c.outline)
-        }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(e.text, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
+        Text(Dates.ago(e.createdAt), style = MaterialTheme.typography.labelSmall, color = c.outline)
     }
 }
 
@@ -570,23 +565,23 @@ private fun SystemLine(e: Event) {
 private fun HistoryTab(b: SubBundle, open: (Sheet) -> Unit) {
     val s = b.sub
     val visible = if (b.isOwner) b.payments else b.payments.filter { it.userId == b.me }
-    LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
         val st = b.myStanding
         if (st != null) {
-            item { SectionTitle("Your billing periods") }
+            item { SectionTitle("Your billing periods", Modifier.padding(horizontal = 8.dp)) }
             item {
                 ListCard {
                     st.dues.reversed().take(24).forEach { d ->
                         ListItem(
-                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                            colors = rowColors(),
                             headlineContent = { Text(Dates.month(d.start)) },
                             supportingContent = { Text("Billed ${Dates.short(d.start)}") },
                             trailingContent = {
                                 Column(horizontalAlignment = Alignment.End) {
                                     AmountText(d.amount, s.currency, MaterialTheme.typography.bodyLarge)
-                                    Text(when { d.waived -> "Waived 🎁"; d.paid -> "Paid"; d.partial -> "Part paid"; d.upcoming -> "Upcoming"; else -> "Unpaid" },
+                                    Text(when { d.waived -> "Waived"; d.paid -> "Paid"; d.partial -> "Part paid"; d.upcoming -> "Upcoming"; else -> "Unpaid" },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (d.paid) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        color = if (!d.paid && !d.waived && !d.upcoming) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             },
                         )
@@ -595,8 +590,8 @@ private fun HistoryTab(b: SubBundle, open: (Sheet) -> Unit) {
                 }
             }
         }
-        item { SectionTitle("Payments") }
-        if (visible.isEmpty()) item { Text("No payments yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { SectionTitle("Payments", Modifier.padding(horizontal = 8.dp)) }
+        if (visible.isEmpty()) item { Text("No payments yet.", Modifier.padding(horizontal = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(visible, key = { it.id }) { p -> PaymentCard(b, p, open); Spacer(Modifier.height(8.dp)) }
     }
 }
@@ -620,7 +615,7 @@ private fun PaySheet(b: SubBundle, close: () -> Unit) {
     var note by remember { mutableStateOf("") }
     val cents = Money.parse(amount) ?: 0L
     val ref = "Kitty ${s.name} ${Dates.month(st?.oldestUnpaid?.start ?: Ledger.nextBilling(s))}"
-    ModalBottomSheet(close) {
+    ModalBottomSheet(close, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp).animateContentSize()) {
             Text("Pay ${s.ownerName}", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(16.dp))
@@ -629,8 +624,8 @@ private fun PaySheet(b: SubBundle, close: () -> Unit) {
             SectionTitle("1. Send the money")
             if (methods.isEmpty()) Text("${s.ownerName} hasn't added payment details yet. Pay them however you usually do, then tell them below.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (methods.isNotEmpty()) ListCard {
             methods.forEach { m ->
-                OutlinedCard(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = MaterialTheme.shapes.large) {
                     Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(m.title, style = MaterialTheme.typography.titleSmall)
@@ -645,7 +640,7 @@ private fun PaySheet(b: SubBundle, close: () -> Unit) {
                             Icon(Icons.Rounded.ContentCopy, "Copy")
                         }
                     }
-                }
+            }
             }
             SectionTitle("2. Tell ${s.ownerName} you've paid")
             val choices = (methods.map { it.type } + "cash").distinct()
@@ -660,8 +655,8 @@ private fun PaySheet(b: SubBundle, close: () -> Unit) {
                 actions.run("Sent. ${s.ownerName} will confirm it.", onOk = close) {
                     Repo.addPayment(s, b.me, Repo.myName, cents, method ?: "", note)
                 }
-            }, Modifier.fillMaxWidth(), enabled = cents > 0 && !actions.busy) {
-                Icon(Icons.Rounded.Check, null); Spacer(Modifier.width(8.dp)); Text("I've paid ${if (cents > 0) Money.format(cents, s.currency) else ""}")
+            }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = cents > 0 && !actions.busy) {
+                Text("I've paid ${if (cents > 0) Money.format(cents, s.currency) else ""}")
             }
         }
     }
@@ -677,7 +672,7 @@ private fun RecordSheet(b: SubBundle, preset: Member?, close: () -> Unit) {
     var method by remember { mutableStateOf("cash") }
     var note by remember { mutableStateOf("") }
     val cents = Money.parse(amount) ?: 0L
-    ModalBottomSheet(close) {
+    ModalBottomSheet(close, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Text("Record a payment you received", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(4.dp))
@@ -701,7 +696,7 @@ private fun RecordSheet(b: SubBundle, preset: Member?, close: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             Button({
                 val m = who ?: return@Button
-                actions.run("Recorded ✅", onOk = close) { Repo.addPayment(s, m.uid, m.name, cents, method, note) }
+                actions.run("Payment recorded", onOk = close) { Repo.addPayment(s, m.uid, m.name, cents, method, note) }
             }, Modifier.fillMaxWidth(), enabled = cents > 0 && who != null && !actions.busy) { Text("Record ${if (cents > 0) Money.format(cents, s.currency) else ""}") }
         }
     }
@@ -722,7 +717,7 @@ private fun SplitSheet(b: SubBundle, close: () -> Unit) {
     val parsed = payers.associate { it.uid to (Money.parse(shares[it.uid] ?: "") ?: 0L) }
     val ownerPart = totalC - parsed.values.sum()
     val increases = payers.count { (parsed[it.uid] ?: 0) > it.currentShare }
-    ModalBottomSheet(close) {
+    ModalBottomSheet(close, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Text("Price and split", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(16.dp))
@@ -731,7 +726,7 @@ private fun SplitSheet(b: SubBundle, close: () -> Unit) {
             FilledTonalButton({
                 val even = Ledger.evenShare(totalC, payers.size + 1)
                 payers.forEach { shares[it.uid] = Money.plain(even) }
-            }, enabled = payers.isNotEmpty()) { Icon(Icons.Rounded.Balance, null); Spacer(Modifier.width(8.dp)); Text("Split evenly with everyone") }
+            }, enabled = payers.isNotEmpty()) { Text("Split evenly with everyone") }
             payers.forEach { m ->
                 Spacer(Modifier.height(8.dp))
                 MoneyField(shares[m.uid] ?: "", { shares[m.uid] = it }, m.name, s.currency,
@@ -804,7 +799,7 @@ private fun AcceptJoinDialog(b: SubBundle, r: Request, close: () -> Unit) {
                     supporting = "An even split with ${b.activeMembers.size + 1} people. They owe from today's period.")
             }
         },
-        confirmButton = { Button({ actions.run("${r.userName} added 🎉", onOk = close) { Repo.resolveRequest(s, r, true, cents) } }, enabled = cents >= 0) { Text("Approve") } },
+        confirmButton = { Button({ actions.run("${r.userName} added", onOk = close) { Repo.resolveRequest(s, r, true, cents) } }, enabled = cents >= 0) { Text("Approve") } },
         dismissButton = { TextButton(close) { Text("Cancel") } },
     )
 }
@@ -815,23 +810,23 @@ private fun InviteSheet(b: SubBundle, close: () -> Unit) {
     val ctx = LocalContext.current
     val actions = LocalActions.current
     val link = "${BuildConfig.INVITE_BASE}?c=${s.inviteCode}"
-    ModalBottomSheet(close) {
+    ModalBottomSheet(close, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Invite to ${s.name}", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(8.dp))
             Text("Anyone with this code can ask to join. You approve each request and set their share.",
                 textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(20.dp))
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer,
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.clickable { PayLinks.copy(ctx, "Invite code", s.inviteCode); actions.toast("Code copied") }) {
                 Text(s.inviteCode.chunked(3).joinToString(" "), Modifier.padding(horizontal = 28.dp, vertical = 16.dp),
-                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold, letterSpacing = MaterialTheme.typography.displaySmall.letterSpacing * 4))
+                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Medium, letterSpacing = 4.sp, fontFeatureSettings = "tnum"))
             }
             Spacer(Modifier.height(20.dp))
             Button({
                 val text = "Join my ${s.name} on Kitty so you can pay your share easily: $link\n(or enter code ${s.inviteCode} in the app)"
                 ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Invite"))
-            }, Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(8.dp)); Text("Share invite link") }
+            }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Share invite link") }
             TextButton({ actions.run("New code made; the old one no longer works") { Repo.resetInvite(s) } }) { Text("Make a new code") }
         }
     }

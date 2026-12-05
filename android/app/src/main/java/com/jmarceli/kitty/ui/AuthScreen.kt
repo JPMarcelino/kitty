@@ -2,6 +2,11 @@ package com.jmarceli.kitty.ui
 
 import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -54,16 +59,14 @@ fun AuthScreen(onSignedIn: () -> Unit) {
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp).imePadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(56.dp))
-            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(96.dp)) {
-                Box(contentAlignment = Alignment.Center) { Text("🐱", fontSize = 52.sp) }
-            }
-            Spacer(Modifier.height(20.dp))
-            Text("Kitty", style = MaterialTheme.typography.displaySmall)
+            Spacer(Modifier.height(72.dp))
+            Text("🐱", fontSize = 44.sp)
+            Spacer(Modifier.height(16.dp))
+            Text("Kitty", style = MaterialTheme.typography.displayMedium)
             Spacer(Modifier.height(8.dp))
-            Text("Share the subscriptions you pay for.\nEveryone sees what they owe, pays in a tap, and gets reminded.",
+            Text("Share the subscriptions you pay for. Everyone sees what they owe, pays in a tap, and gets reminded.",
                 textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(36.dp))
+            Spacer(Modifier.height(48.dp))
 
             if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) {
                 Button({
@@ -82,12 +85,15 @@ fun AuthScreen(onSignedIn: () -> Unit) {
                     }
                 }, Modifier.fillMaxWidth().height(52.dp), enabled = !actions.busy) { Text("Continue with Google") }
                 Row(Modifier.padding(vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    HorizontalDivider(Modifier.weight(1f)); Text("  or use email  ", style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant); HorizontalDivider(Modifier.weight(1f))
+                    HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                    Text("or use email", Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
 
-            AnimatedVisibility(creating) {
+            AnimatedVisibility(creating, enter = fadeIn(tween(220, 60, EmphasizedDecelerate)) + expandVertically(tween(300, easing = EmphasizedDecelerate)),
+                exit = fadeOut(tween(90)) + shrinkVertically(tween(250, easing = EmphasizedAccelerate))) {
                 OutlinedTextField(name, { name = it }, label = { Text("Your name") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
             }
             OutlinedTextField(email, { email = it.trim() }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth(),

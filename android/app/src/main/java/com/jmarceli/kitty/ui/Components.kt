@@ -15,6 +15,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -66,73 +72,66 @@ val LocalActions = staticCompositionLocalOf<Actions> { error("no actions") }
 fun SubAvatar(emoji: String, color: Long, size: Dp = 48.dp) {
     val c = Color(color.takeIf { it != 0L } ?: SubColors[0])
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(c.copy(alpha = 0.22f)),
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(c.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
-    ) { Text(emoji, fontSize = (size.value * 0.48f).sp) }
+    ) { Text(emoji, fontSize = (size.value * 0.46f).sp) }
 }
 
 @Composable
 fun PersonAvatar(name: String, size: Dp = 40.dp, highlight: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
-    val palette = listOf(scheme.primaryContainer to scheme.onPrimaryContainer, scheme.secondaryContainer to scheme.onSecondaryContainer,
-        scheme.tertiaryContainer to scheme.onTertiaryContainer)
-    val (bg, fg) = if (highlight) scheme.primary to scheme.onPrimary else palette[(name.hashCode() and 0x7fffffff) % palette.size]
+    val (bg, fg) = if (highlight) scheme.primaryContainer to scheme.onPrimaryContainer else scheme.surfaceContainerHighest to scheme.onSurfaceVariant
     Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-        Text(name.trim().take(1).uppercase().ifBlank { "?" }, color = fg, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.42f).sp)
+        Text(name.trim().take(1).uppercase().ifBlank { "?" }, color = fg, fontWeight = FontWeight.Medium,
+            fontSize = with(LocalDensity.current) { (size * 0.4f).toSp() })
     }
 }
 
-data class StatusLook(val label: String, val icon: ImageVector, val container: Color, val content: Color)
+data class StatusLook(val label: String, val color: Color)
 
+/** Status is plain text; colour only where it asks for action (due, overdue). */
 @Composable
 fun statusLook(s: Ledger.Status): StatusLook {
     val c = MaterialTheme.colorScheme
     return when (s) {
-        Ledger.Status.SETTLED -> StatusLook("Paid up", Icons.Rounded.CheckCircle, c.tertiaryContainer, c.onTertiaryContainer)
-        Ledger.Status.UPCOMING -> StatusLook("Due soon", Icons.Rounded.Schedule, c.secondaryContainer, c.onSecondaryContainer)
-        Ledger.Status.AWAITING -> StatusLook("Awaiting confirmation", Icons.Rounded.HourglassTop, c.secondaryContainer, c.onSecondaryContainer)
-        Ledger.Status.DUE -> StatusLook("Due", Icons.Rounded.Payments, c.primaryContainer, c.onPrimaryContainer)
-        Ledger.Status.OVERDUE -> StatusLook("Overdue", Icons.Rounded.ErrorOutline, c.errorContainer, c.onErrorContainer)
+        Ledger.Status.SETTLED -> StatusLook("Paid up", c.onSurfaceVariant)
+        Ledger.Status.UPCOMING -> StatusLook("Due soon", c.onSurfaceVariant)
+        Ledger.Status.AWAITING -> StatusLook("Awaiting confirmation", c.onSurfaceVariant)
+        Ledger.Status.DUE -> StatusLook("Due", c.primary)
+        Ledger.Status.OVERDUE -> StatusLook("Overdue", c.error)
     }
 }
 
 @Composable
 fun StatusChip(s: Ledger.Status, short: Boolean = false) {
     val l = statusLook(s)
-    Pill(if (short && s == Ledger.Status.AWAITING) "Pending" else l.label, l.icon, l.container, l.content)
+    Text(if (short && s == Ledger.Status.AWAITING) "Pending" else l.label, style = MaterialTheme.typography.labelMedium, color = l.color)
 }
 
 @Composable
-fun Pill(text: String, icon: ImageVector?, container: Color, content: Color) {
-    Row(
-        Modifier.clip(CircleShape).background(container).padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Icon(icon, null, Modifier.size(14.dp), tint = content)
-            Spacer(Modifier.width(4.dp))
-        }
-        Text(text, style = MaterialTheme.typography.labelMedium, color = content)
-    }
+fun Pill(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 10.dp, vertical = 4.dp),
+    )
 }
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+    Row(modifier.fillMaxWidth().heightIn(min = 40.dp).padding(top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         action?.invoke()
     }
 }
 
 @Composable
-fun EmptyState(emoji: String, title: String, body: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-    Column(modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(emoji, fontSize = 56.sp)
-        Spacer(Modifier.height(16.dp))
-        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
+fun EmptyState(emoji: String?, title: String, body: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (emoji != null) { Text(emoji, fontSize = 40.sp); Spacer(Modifier.height(16.dp)) }
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        if (action != null) { Spacer(Modifier.height(20.dp)); action() }
+        if (action != null) { Spacer(Modifier.height(24.dp)); action() }
     }
 }
 
@@ -182,15 +181,29 @@ fun AskDialog(
     )
 }
 
+/** Money in tabular figures. Large amounts mute their cents, the one typographic detail Kitty repeats everywhere. */
 @Composable
-fun AmountText(cents: Long, currency: String, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium,
+fun AmountText(cents: Long, currency: String, style: TextStyle = MaterialTheme.typography.titleMedium,
                color: Color = Color.Unspecified, modifier: Modifier = Modifier) {
-    Text(Money.format(cents, currency), style = style.merge(MoneyStyle), color = color, modifier = modifier)
+    val text = Money.format(cents, currency)
+    val big = style.fontSize.isSp && style.fontSize.value >= 28f
+    val m = if (big) Regex("[.,]\\d{2}(?!\\d)").findAll(text).lastOrNull() else null
+    val shown = if (m == null) AnnotatedString(text) else buildAnnotatedString {
+        append(text.substring(0, m.range.first))
+        withStyle(SpanStyle(fontSize = style.fontSize * 0.55f, color = MaterialTheme.colorScheme.onSurfaceVariant)) { append(m.value) }
+        append(text.substring(m.range.last + 1))
+    }
+    Text(shown, style = style.merge(MoneyStyle), color = color, modifier = modifier)
 }
 
+/** A quiet group: rows on one tonal surface, no borders, no shadow. */
 @Composable
-fun ListCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-    if (onClick != null) Card(onClick, modifier.fillMaxWidth(), colors = colors, shape = MaterialTheme.shapes.large) { Column(content = content) }
-    else Card(modifier.fillMaxWidth(), colors = colors, shape = MaterialTheme.shapes.large) { Column(content = content) }
+fun ListCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(content = content)
+    }
 }
+
+/** ListItem colours for rows that sit inside a ListCard or directly on the page. */
+@Composable
+fun rowColors() = ListItemDefaults.colors(containerColor = Color.Transparent)

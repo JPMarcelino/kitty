@@ -59,35 +59,36 @@ fun EditSubScreen(existing: Sub?, onBack: () -> Unit, onSaved: (String) -> Unit)
     }) { pad ->
         Column(Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp).imePadding()) {
             if (existing == null) {
-                Text("Popular", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(8.dp))
+                SectionTitle("Popular")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PRESETS.forEach { p ->
-                        AssistChip({ name = p.name; emoji = p.emoji; color = p.color }, label = { Text(p.name) },
+                        FilterChip(name == p.name, { name = p.name; emoji = p.emoji; color = p.color }, label = { Text(p.name) },
                             leadingIcon = { Text(p.emoji) })
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(20.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SubAvatar(emoji, color, 64.dp)
+                SubAvatar(emoji, color, 56.dp)
                 Spacer(Modifier.width(16.dp))
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(12.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 EMOJIS.forEach { e ->
-                    Box(Modifier.size(40.dp).clip(CircleShape)
-                        .background(if (e == emoji) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                    Box(Modifier.size(44.dp).clip(CircleShape)
+                        .background(if (e == emoji) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
                         .clickable { emoji = e }, contentAlignment = Alignment.Center) { Text(e, fontSize = 20.sp) }
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 SubColors.forEach { c ->
-                    Box(Modifier.size(26.dp).clip(CircleShape).background(Color(c))
-                        .then(if (c == color) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
-                        .clickable { color = c })
+                    val selected = c == color
+                    Box(Modifier.size(36.dp).clip(CircleShape).clickable { color = c }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(if (selected) 28.dp else 22.dp).clip(CircleShape).background(Color(c))
+                            .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.surface, CircleShape) else Modifier))
+                    }
                 }
             }
             SectionTitle("Price")
@@ -110,24 +111,27 @@ fun EditSubScreen(existing: Sub?, onBack: () -> Unit, onSaved: (String) -> Unit)
                 }
             }
             Spacer(Modifier.height(12.dp))
-            OutlinedCard(onClick = {
-                DatePickerDialog(ctx, { _, y, m, d -> anchor = LocalDate.of(y, m + 1, d) }, anchor.year, anchor.monthValue - 1, anchor.dayOfMonth).show()
-            }, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+            ListCard {
                 ListItem(
-                    leadingContent = { Icon(Icons.Rounded.Event, null) },
+                    modifier = Modifier.clickable {
+                        DatePickerDialog(ctx, { _, y, m, d -> anchor = LocalDate.of(y, m + 1, d) }, anchor.year, anchor.monthValue - 1, anchor.dayOfMonth).show()
+                    },
+                    colors = rowColors(),
                     headlineContent = { Text("Billing date") },
                     supportingContent = { Text("${Dates.short(anchor)}, then every ${cycle.per}. Shares are due on this date.") },
+                    trailingContent = { Text("Change", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) },
                 )
             }
             SectionTitle("Reminders")
-            Text("Remind people $remind ${if (remind == 1) "day" else "days"} before it's due", style = MaterialTheme.typography.bodyMedium)
+            Text(if (remind == 0) "Remind people on the day it's due" else "Remind people $remind ${if (remind == 1) "day" else "days"} before it's due",
+                style = MaterialTheme.typography.bodyMedium)
             Slider(remind.toFloat(), { remind = it.toInt() }, valueRange = 0f..10f, steps = 9)
             OutlinedTextField(note, { note = it }, label = { Text("Note for members (optional)") },
                 placeholder = { Text("e.g. Family plan, renews on the 5th") }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(32.dp))
             Button({
                 val d = Repo.SubDraft(name.trim(), emoji, color, if (existing == null) cents else existing.totalCents, currency, cycle, anchor, remind, note.trim())
-                actions.run(if (existing == null) "Created. Now invite people!" else "Saved") {
+                actions.run(if (existing == null) "Created. Now invite people." else "Saved") {
                     if (existing == null) onSaved(Repo.createSub(d)) else { Repo.updateSub(existing, d); onSaved(existing.id) }
                 }
             }, Modifier.fillMaxWidth().height(52.dp), enabled = name.isNotBlank() && (existing != null || cents > 0) && !actions.busy) {
@@ -154,10 +158,11 @@ fun JoinScreen(initialCode: String?, onBack: () -> Unit, onDone: () -> Unit) {
         TopAppBar(navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } }, title = { Text("Join with a code") })
     }) { pad ->
         Column(Modifier.padding(pad).padding(24.dp).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Enter the 6-character code the owner sent you.", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Enter the 6-character code the owner sent you.", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(20.dp))
             OutlinedTextField(code, { v -> code = v.uppercase().filter { it.isLetterOrDigit() }.take(6) }, label = { Text("Invite code") },
-                singleLine = true, textStyle = MaterialTheme.typography.headlineSmall.copy(textAlign = TextAlign.Center),
+                singleLine = true, textStyle = MaterialTheme.typography.headlineSmall.copy(textAlign = TextAlign.Center, letterSpacing = 4.sp),
                 modifier = Modifier.fillMaxWidth(),
                 isError = looked && preview == null,
                 supportingText = { if (looked && preview == null) Text("No subscription uses this code. Check it with the owner.") })
@@ -223,36 +228,30 @@ fun ProfileScreen(onBack: () -> Unit, onSignOut: () -> Unit, update: com.jmarcel
             }
             Text("Shown on the pay screen of every subscription you own.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
-            if (methods.isEmpty()) OutlinedCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
-                Text("Add MB WAY, an IBAN, PayPal or Revolut so people can pay you in one tap.", Modifier.padding(16.dp))
-            }
-            methods.forEachIndexed { i, m ->
-                ListCard(Modifier.padding(vertical = 4.dp)) {
+            if (methods.isEmpty()) Text("Add MB WAY, an IBAN, PayPal or Revolut so people can pay you in one tap.",
+                style = MaterialTheme.typography.bodyMedium)
+            else ListCard {
+                methods.forEachIndexed { i, m ->
                     ListItem(
-                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        colors = rowColors(),
                         headlineContent = { Text(m.title) }, supportingContent = { Text(m.value) },
-                        leadingContent = { Icon(methodIcon(m.type), null) },
-                        trailingContent = { IconButton({ methods.removeAt(i) }) { Icon(Icons.Rounded.Delete, "Remove") } },
+                        trailingContent = { IconButton({ methods.removeAt(i) }) { Icon(Icons.Rounded.Close, "Remove ${m.title}") } },
                     )
                 }
             }
             Spacer(Modifier.height(20.dp))
-            Button({ actions.run("Saved") { Repo.saveProfile(name.trim(), methods.toList()) } }, Modifier.fillMaxWidth(),
+            Button({ actions.run("Saved") { Repo.saveProfile(name.trim(), methods.toList()) } }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 enabled = name.isNotBlank() && !actions.busy) { Text("Save") }
             SectionTitle("About")
             Text("Kitty ${com.jmarceli.kitty.BuildConfig.VERSION_NAME}. Reminders and updates are checked about every 15 minutes in the background.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(onSignOut, Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Logout, null); Spacer(Modifier.width(8.dp)); Text("Sign out") }
+            Spacer(Modifier.height(8.dp))
+            TextButton(onSignOut, Modifier.heightIn(min = 48.dp)) { Text("Sign out") }
         }
     }
     if (adding) AddMethodDialog({ adding = false }) { methods.add(it); adding = false }
 }
 
-fun methodIcon(type: String) = when (type) {
-    "mbway" -> Icons.Rounded.PhoneIphone; "iban" -> Icons.Rounded.AccountBalance; "paypal" -> Icons.Rounded.Payment
-    "revolut" -> Icons.Rounded.CreditCard; else -> Icons.Rounded.Wallet
-}
 
 @Composable
 private fun AddMethodDialog(close: () -> Unit, onAdd: (PayMethod) -> Unit) {
