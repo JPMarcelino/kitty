@@ -50,7 +50,7 @@ fun HomeScreen(
             )
         },
         floatingActionButton = {
-            if (bundles != null && bundles.isNotEmpty()) {
+            if (bundles != null && bundles.isNotEmpty()) Box {
                 ExtendedFloatingActionButton(
                     onClick = { fabMenu = true },
                     icon = { Icon(Icons.Rounded.Add, null) },
@@ -58,11 +58,10 @@ fun HomeScreen(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 )
-                DropdownMenu(fabMenu, { fabMenu = false }) {
-                    DropdownMenuItem({ Text("Share a subscription I pay") }, { fabMenu = false; onNew() },
-                        leadingIcon = { Icon(Icons.Rounded.AddCard, null) })
-                    DropdownMenuItem({ Text("Join with an invite code") }, { fabMenu = false; onJoin() },
-                        leadingIcon = { Icon(Icons.Rounded.GroupAdd, null) })
+                DropdownMenu(fabMenu, { fabMenu = false }, shape = MaterialTheme.shapes.medium,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    DropdownMenuItem({ Text("Share a subscription I pay") }, { fabMenu = false; onNew() })
+                    DropdownMenuItem({ Text("Join with an invite code") }, { fabMenu = false; onJoin() })
                 }
             }
         },
