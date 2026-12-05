@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Join on Kitty</title>
+<style>body{font-family:system-ui,sans-serif;background:#fff8f6;color:#231917;margin:0;display:grid;place-items:center;min-height:100vh;padding:24px;box-sizing:border-box;text-align:center}
+@media(prefers-color-scheme:dark){body{background:#1a110f;color:#f1dfda}}.c{max-width:420px}.code{font-size:40px;font-weight:700;letter-spacing:8px;margin:16px 0}
+a.b{display:block;padding:16px;border-radius:28px;background:#a23f2c;color:#fff;text-decoration:none;font-weight:600;margin:12px 0}a.s{color:inherit}</style></head>
+<body><div class="c"><div style="font-size:64px">🐱</div><h1>You're invited to Kitty</h1><p>Your invite code:</p><div class="code" id="code">——</div>
+<a class="b" id="open" href="#">Open in Kitty</a><a class="b" href="https://github.com/JPMarcelino/kitty/releases/latest/download/Kitty.apk">Get the Android app</a>
+<p>After installing, open the link again or tap <b>Join with a code</b> and enter the code.</p></div>
+<script>const c=(new URLSearchParams(location.search).get('c')||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase();document.getElementById('code').textContent=c||'——';document.getElementById('open').href='kitty://join/'+c;</script></body></html>

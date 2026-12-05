@@ -1,0 +1,116 @@
+rules_version = '2';
+
+// Kitty: the database is the whole backend, so these rules are the permission model.
+// Owner = the person who pays the subscription. Members chip in.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function subPath(subId) { return /databases/$(database)/documents/subs/$(subId); }
+    function before(subId) { return get(subPath(subId)).data; }
+    // getAfter() sees the batch's own writes, so a sub and its first docs can be created together.
+    function after(subId) { return getAfter(subPath(subId)).data; }
+    function ownerAfter(subId) { return signedIn() && after(subId).ownerId == me(); }
+    function everMember(subId) { return signedIn() && me() in before(subId).allIds; }
+    function activeMember(subId) { return signedIn() && me() in before(subId).memberIds; }
+    function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // Invite-only: the project owners (config/access.owners, a private doc no client can read)
+    // and anyone they, or someone they trust, approved into a group may create subscriptions.
+    // Everyone else can only sign in and ask to join with an invite code.
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function accessPath() { return /databases/$(database)/documents/config/access; }
+    function isRoot() {
+      return request.auth.token.get('email_verified', false) == true
+        && exists(accessPath())
+        && request.auth.token.get('email', '') in get(accessPath()).data.owners;
+    }
+    function trusted() {
+      return signedIn() && ((exists(userPath(me())) && get(userPath(me())).data.get('trusted', false) == true) || isRoot());
+    }
+
+    match /config/{doc} {
+      allow read, write: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      // You manage your own profile but can't mark yourself trusted;
+      // a trusted person marks you trusted when they approve you into a group.
+      allow create: if signedIn() && (
+        (me() == uid && request.resource.data.get('trusted', false) == false)
+        || (trusted() && request.resource.data.keys().hasOnly(['trusted']) && request.resource.data.trusted == true));
+      allow update: if signedIn() && (
+        (me() == uid && request.resource.data.get('trusted', false) == resource.data.get('trusted', false))
+        || (trusted() && onlyChanged(['trusted']) && request.resource.data.trusted == true));
+      allow delete: if false;
+    }
+
+    // Get-only: knowing the code is what lets you find (and ask to join) a sub.
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create, update: if request.resource.data.ownerId == me() && ownerAfter(request.resource.data.subId);
+      allow delete: if signedIn() && resource.data.ownerId == me();
+    }
+
+    match /subs/{subId} {
+      allow read: if signedIn() && me() in resource.data.allIds;
+      allow create: if trusted()
+        && request.resource.data.ownerId == me()
+        && request.resource.data.memberIds == [me()]
+        && request.resource.data.allIds == [me()];
+      allow update: if signedIn() && resource.data.ownerId == me() && request.resource.data.ownerId == me();
+      allow delete: if false;
+
+      match /members/{uid} {
+        allow read: if everMember(subId);
+        allow write: if ownerAfter(subId);
+      }
+
+      match /payments/{pid} {
+        allow read: if everMember(subId);
+        allow create: if signedIn() && request.resource.data.createdBy == me() && (
+          // a member reports their own payment; the owner has to confirm it
+          (request.resource.data.userId == me() && request.resource.data.state == 'pending' && everMember(subId))
+          // the owner records money they received
+          || (ownerAfter(subId) && request.resource.data.state == 'confirmed'));
+        allow update: if signedIn() && (
+          (ownerAfter(subId) && resource.data.state == 'pending'
+            && request.resource.data.state in ['confirmed', 'rejected']
+            && onlyChanged(['state', 'resolvedAt', 'resolveNote']))
+          || (resource.data.userId == me() && resource.data.state == 'pending'
+            && request.resource.data.state == 'cancelled' && onlyChanged(['state'])));
+        allow delete: if false;
+      }
+
+      match /requests/{rid} {
+        allow read: if everMember(subId) || (signedIn() && resource.data.userId == me());
+        allow create: if signedIn() && request.resource.data.userId == me() && request.resource.data.state in ['pending', 'accepted'] && (
+          (request.resource.data.kind == 'join' && request.resource.data.state == 'pending'
+            && request.resource.data.code == before(subId).inviteCode
+            && !(me() in before(subId).memberIds))
+          || (request.resource.data.kind in ['leave', 'share'] && request.resource.data.state == 'pending' && activeMember(subId))
+          || (request.resource.data.kind == 'split' && ownerAfter(subId)));
+        allow update: if signedIn() && (
+          ownerAfter(subId)
+          // withdraw your own request
+          || (resource.data.userId == me() && resource.data.state == 'pending'
+            && request.resource.data.state == 'cancelled' && onlyChanged(['state']))
+          // answer a split proposal: only your own response; declining closes it
+          || (me() in resource.data.required && resource.data.state == 'pending'
+            && onlyChanged(['responses', 'state'])
+            && request.resource.data.responses.diff(resource.data.responses).affectedKeys().hasOnly([me()])
+            && (request.resource.data.state == 'pending'
+              || (request.resource.data.state == 'declined' && request.resource.data.responses[me()] == 'declined'))));
+        allow delete: if false;
+      }
+
+      match /events/{eid} {
+        allow read: if everMember(subId);
+        allow create: if signedIn() && request.resource.data.actorId == me() && me() in after(subId).allIds;
+        allow update, delete: if false;
+      }
+    }
+  }
+}
