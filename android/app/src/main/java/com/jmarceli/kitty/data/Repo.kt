@@ -225,7 +225,7 @@ object Repo {
             b.commit().await()
         } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
             if (e.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED)
-                throw Exception("Kitty is invite-only. Join someone's group with their invite code first; once they approve you, you can share your own subscriptions too.")
+                throw Exception("Sharing your own subscriptions is invite-only for now. You can still join someone's group with their invite code.")
             throw e
         }
         return ref.id
@@ -415,8 +415,6 @@ object Repo {
                     "shares" to listOf(mapOf("from" to today.toString(), "cents" to shareCents)), "waived" to emptyList<String>(),
                 ))
                 b.update(sub(s.id), mapOf("memberIds" to FieldValue.arrayUnion(r.userId), "allIds" to FieldValue.arrayUnion(r.userId)))
-                // Being approved into a group is what lets someone share their own subscriptions.
-                b.set(db.collection("users").document(r.userId), mapOf("trusted" to true), SetOptions.merge())
                 b.event(s.id, "joined", "${r.userName} joined. Their share is ${Money.format(shareCents, s.currency)} per ${s.cycle.per}.$why", refId = r.id)
             } else {
                 b.event(s.id, "answer", "$myName declined ${r.userName}'s request to join.$why", listOf(uid), r.id)

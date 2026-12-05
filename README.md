@@ -9,8 +9,9 @@ updates from GitHub releases.
   share, ask to leave, agree to or decline new splits, and chat in each subscription's activity feed.
 - Reminders (due soon, overdue) are worked out on each phone; activity notifications are pulled about every 15 minutes
   in the background (every minute while the app is open).
-- Invite-only: only the project owners (private `config/access` doc) and people approved into a group can create
-  subscriptions. Everyone else needs an invite code and the owner's approval.
+- Invite-only: only emails in the private Firestore doc `config/access` (`creators: [emails]`) can create subscriptions,
+  or everyone once `anyoneCanCreate: true`. Edit it in the Firebase console. Everyone else needs an invite code and
+  the owner's approval to join.
 
 ## Layout
 

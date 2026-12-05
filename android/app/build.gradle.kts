@@ -29,8 +29,8 @@ android {
         applicationId = "com.jmarceli.kitty"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         buildConfigField("String", "FB_API_KEY", fb("apiKey"))
         buildConfigField("String", "FB_APP_ID", fb("appId"))
         buildConfigField("String", "FB_PROJECT_ID", fb("projectId"))

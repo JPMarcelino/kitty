@@ -15,18 +15,16 @@ service cloud.firestore {
     function activeMember(subId) { return signedIn() && me() in before(subId).memberIds; }
     function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
 
-    // Invite-only: the project owners (config/access.owners, a private doc no client can read)
-    // and anyone they, or someone they trust, approved into a group may create subscriptions.
-    // Everyone else can only sign in and ask to join with an invite code.
-    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    // Who may create subscriptions is set by hand in the Firebase console, doc config/access:
+    //   creators: [emails]       people allowed to share their own subscriptions (Google sign-in or verified email)
+    //   anyoneCanCreate: bool    true = every signed-in user may
+    // Nobody can read or write that doc from the app. Everyone else can only join with an invite code.
     function accessPath() { return /databases/$(database)/documents/config/access; }
-    function isRoot() {
-      return request.auth.token.get('email_verified', false) == true
-        && exists(accessPath())
-        && request.auth.token.get('email', '') in get(accessPath()).data.owners;
-    }
     function trusted() {
-      return signedIn() && ((exists(userPath(me())) && get(userPath(me())).data.get('trusted', false) == true) || isRoot());
+      return signedIn() && exists(accessPath()) && (
+        get(accessPath()).data.get('anyoneCanCreate', false) == true
+        || (request.auth.token.get('email_verified', false) == true
+          && request.auth.token.get('email', '') in get(accessPath()).data.get('creators', [])));
     }
 
     match /config/{doc} {
@@ -35,8 +33,7 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if signedIn();
-      // You manage your own profile but can't mark yourself trusted;
-      // a trusted person marks you trusted when they approve you into a group.
+      // You manage your own profile. ('trusted' is a leftover from 1.0.0, kept writable so its approvals still work.)
       allow create: if signedIn() && (
         (me() == uid && request.resource.data.get('trusted', false) == false)
         || (trusted() && request.resource.data.keys().hasOnly(['trusted']) && request.resource.data.trusted == true));
