@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -82,8 +83,10 @@ fun PersonAvatar(name: String, size: Dp = 40.dp, highlight: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     val (bg, fg) = if (highlight) scheme.primaryContainer to scheme.onPrimaryContainer else scheme.surfaceContainerHighest to scheme.onSurfaceVariant
     Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+        // sized from the circle, with a matching line height, so large text settings can't push it off centre
+        val fs = with(LocalDensity.current) { (size * 0.4f).toSp() }
         Text(name.trim().take(1).uppercase().ifBlank { "?" }, color = fg, fontWeight = FontWeight.Medium,
-            fontSize = with(LocalDensity.current) { (size * 0.4f).toSp() })
+            fontSize = fs, lineHeight = fs)
     }
 }
 
@@ -125,9 +128,13 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: (@Composab
 }
 
 @Composable
-fun EmptyState(emoji: String?, title: String, body: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+fun EmptyState(
+    emoji: String?, title: String, body: String, modifier: Modifier = Modifier,
+    mark: Painter? = null, action: (@Composable () -> Unit)? = null,
+) {
     Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (emoji != null) { Text(emoji, fontSize = 40.sp); Spacer(Modifier.height(16.dp)) }
+        if (mark != null) Icon(mark, null, Modifier.size(112.dp), tint = MaterialTheme.colorScheme.primary)
+        else if (emoji != null) { Text(emoji, fontSize = 40.sp); Spacer(Modifier.height(16.dp)) }
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)

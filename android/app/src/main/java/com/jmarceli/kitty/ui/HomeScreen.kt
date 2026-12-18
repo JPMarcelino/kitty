@@ -17,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.painterResource
+import com.jmarceli.kitty.R
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,8 +77,9 @@ fun HomeScreen(
             0 -> Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 3.dp) }
             1 -> Column(Modifier.padding(pad).fillMaxSize(), verticalArrangement = Arrangement.Center) {
                 if (update != null) UpdateBanner(update, onUpdate, Modifier.padding(horizontal = 16.dp))
-                EmptyState("🐱", "Nothing shared yet",
-                    "Add a subscription you pay for and invite people to chip in, or join one with a code someone sent you.") {
+                EmptyState(null, "Nothing shared yet",
+                    "Add a subscription you pay for and invite people to chip in, or join one with a code someone sent you.",
+                    mark = painterResource(R.drawable.ic_launcher_monochrome)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Button(onNew, Modifier.heightIn(min = 48.dp)) { Text("Share a subscription") }
                         Spacer(Modifier.height(4.dp))
@@ -170,7 +173,8 @@ fun SubRow(b: SubBundle, onOpen: (String) -> Unit, modifier: Modifier = Modifier
         SubAvatar(s.emoji, s.color, 44.dp)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(s.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // two lines, so large text wraps the price and status instead of cutting them off
+            Text(s.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val next = Ledger.nextBilling(s)
             val line = when {
                 s.archived -> "Ended"
@@ -182,7 +186,7 @@ fun SubRow(b: SubBundle, onOpen: (String) -> Unit, modifier: Modifier = Modifier
                 !b.amActive -> "You left"
                 else -> "${s.ownerName} · renews ${Dates.relative(next)}"
             }
-            Text(line, style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(line, style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(12.dp))
         val st = b.myStanding
